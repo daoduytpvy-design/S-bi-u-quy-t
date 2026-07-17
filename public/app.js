@@ -36,9 +36,13 @@ function tallyOf(item, participants) {
     return { yes: null, no: null, abstain: null, total, voted, notYet: total - voted, hidden: true };
   }
   const counts = { yes: 0, no: 0, abstain: 0 };
-  Object.values(item.votes || {}).forEach((v) => { if (counts[v] !== undefined) counts[v]++; });
+  Object.values(item.votes || {}).forEach((v) => { const c = v && v.choice; if (counts[c] !== undefined) counts[c]++; });
   const voted = Object.keys(item.votes || {}).length;
   return { ...counts, total, voted, notYet: total - voted, hidden: false };
+}
+function pctOf(n, total) { return total === 0 ? 0 : Math.round((n / total) * 100); }
+function findItemById(itemId) {
+  return state.session ? state.session.items.find((it) => it.id === itemId) : null;
 }
 function flash(msg) {
   const t = $("#toast");
@@ -317,16 +321,22 @@ function attachmentUrl(item) {
 
 function renderItemCard(item, index, participants, currentUserForVote) {
   const t = tallyOf(item, participants);
-  const myVote = currentUserForVote ? (item.myVote || null) : null;
+  const myVoteObj = currentUserForVote ? (item.myVote || null) : null;
+  const myChoice = myVoteObj ? myVoteObj.choice : null;
+  const myComment = myVoteObj ? myVoteObj.comment || "" : "";
   const closed = item.status === "closed";
-  const pct = (n) => (t.total === 0 ? 0 : Math.round((n / t.total) * 100));
 
   let voteButtons = "";
   if (currentUserForVote) {
     voteButtons = `<div class="vote-row">` + CHOICES.map((c) => {
-      const selected = myVote === c.id;
+      const selected = myChoice === c.id;
       return `<button class="vote-btn ${selected ? c.cls : ""}" data-item="${item.id}" data-choice="${c.id}" ${closed ? "disabled" : ""}>${c.label}</button>`;
     }).join("") + `</div>`;
+    voteButtons += `
+      <div class="comment-row">
+        <input class="input" id="comment-${item.id}" placeholder="Ý kiến của đồng chí (không bắt buộc, VD: cần khắc phục thêm về...)" value="${escapeHtml(myComment)}" ${closed ? "disabled" : ""} maxlength="500" />
+        <button class="small-ghost-btn" data-save-comment="${item.id}" ${closed ? "disabled" : ""}>💾 Lưu ý kiến</button>
+      </div>`;
   }
 
   let tallyHtml;
@@ -334,8 +344,8 @@ function renderItemCard(item, index, participants, currentUserForVote) {
     tallyHtml = `
       <div class="tally-wrap">
         <div class="tally-bar">
-          ${t.voted ? `<div class="tally-seg" style="width:${pct(t.voted)}%;background:var(--gold)"></div>` : ""}
-          ${t.notYet ? `<div class="tally-seg" style="width:${pct(t.notYet)}%;background:var(--line)"></div>` : ""}
+          ${t.voted ? `<div class="tally-seg" style="width:${pctOf(t.voted, t.total)}%;background:var(--gold)"></div>` : ""}
+          ${t.notYet ? `<div class="tally-seg" style="width:${pctOf(t.notYet, t.total)}%;background:var(--line)"></div>` : ""}
         </div>
         <div class="tally-legend">
           <span>🔒 Biểu quyết kín — kết quả chỉ hiển thị cho chủ trì</span>
@@ -346,15 +356,15 @@ function renderItemCard(item, index, participants, currentUserForVote) {
     tallyHtml = `
       <div class="tally-wrap">
         <div class="tally-bar">
-          ${t.yes ? `<div class="tally-seg" style="width:${pct(t.yes)}%;background:var(--jade)"></div>` : ""}
-          ${t.no ? `<div class="tally-seg" style="width:${pct(t.no)}%;background:var(--maroon)"></div>` : ""}
-          ${t.abstain ? `<div class="tally-seg" style="width:${pct(t.abstain)}%;background:var(--stone)"></div>` : ""}
-          ${t.notYet ? `<div class="tally-seg" style="width:${pct(t.notYet)}%;background:var(--line)"></div>` : ""}
+          ${t.yes ? `<div class="tally-seg" style="width:${pctOf(t.yes, t.total)}%;background:var(--jade)"></div>` : ""}
+          ${t.no ? `<div class="tally-seg" style="width:${pctOf(t.no, t.total)}%;background:var(--maroon)"></div>` : ""}
+          ${t.abstain ? `<div class="tally-seg" style="width:${pctOf(t.abstain, t.total)}%;background:var(--stone)"></div>` : ""}
+          ${t.notYet ? `<div class="tally-seg" style="width:${pctOf(t.notYet, t.total)}%;background:var(--line)"></div>` : ""}
         </div>
         <div class="tally-legend">
-          <span style="color:var(--jade)">● Đồng ý ${t.yes}</span>
-          <span style="color:var(--maroon)">● Không đồng ý ${t.no}</span>
-          <span style="color:var(--ink-mute)">● Không biểu quyết ${t.abstain}</span>
+          <span style="color:var(--jade)">● Đồng ý ${t.yes}/${t.total} = ${pctOf(t.yes, t.total)}%</span>
+          <span style="color:var(--maroon)">● Không đồng ý ${t.no}/${t.total} = ${pctOf(t.no, t.total)}%</span>
+          <span style="color:var(--ink-mute)">● Không biểu quyết ${t.abstain}/${t.total} = ${pctOf(t.abstain, t.total)}%</span>
           <span style="color:var(--ink-faint)">○ Chưa biểu quyết ${t.notYet}</span>
           <span class="grow">${t.voted}/${t.total} đã biểu quyết</span>
         </div>
@@ -363,9 +373,17 @@ function renderItemCard(item, index, participants, currentUserForVote) {
 
   const rosterBadges = t.hidden ? "" : participants.map((p) => {
     const v = item.votes[p.id];
-    const c = CHOICES.find((x) => x.id === v);
-    return `<span class="vote-badge" style="${c ? `border-color:var(--${c.id === "yes" ? "jade" : c.id === "no" ? "maroon" : "ink-mute"});color:var(--${c.id === "yes" ? "jade" : c.id === "no" ? "maroon" : "ink-mute"})` : ""}">${escapeHtml(p.name)}${c ? " · " + c.label : " · chưa vote"}</span>`;
+    const c = v ? CHOICES.find((x) => x.id === v.choice) : null;
+    const comment = v && v.comment ? v.comment : "";
+    const colorVar = c ? (c.id === "yes" ? "jade" : c.id === "no" ? "maroon" : "ink-mute") : null;
+    return `<span class="vote-badge" style="${c ? `border-color:var(--${colorVar});color:var(--${colorVar})` : ""}" ${comment ? `title="${escapeHtml(comment)}"` : ""}>${escapeHtml(p.name)}${c ? " · " + c.label : " · chưa vote"}${comment ? ` 💬` : ""}</span>`;
   }).join("");
+
+  const commentsList = t.hidden ? "" : participants
+    .map((p) => ({ p, v: item.votes[p.id] }))
+    .filter((x) => x.v && x.v.comment)
+    .map((x) => `<div class="comment-item"><b>${escapeHtml(x.p.name)}:</b> ${escapeHtml(x.v.comment)}</div>`)
+    .join("");
 
   const attUrl = attachmentUrl(item);
   const attachmentHtml = item.attachment
@@ -390,6 +408,7 @@ function renderItemCard(item, index, participants, currentUserForVote) {
       ${tallyHtml}
       ${voteButtons}
       ${rosterBadges ? `<div class="vote-roster-wrap">${rosterBadges}</div>` : ""}
+      ${commentsList ? `<div class="comments-list">${commentsList}</div>` : ""}
       ${isChair ? closeBtn : ""}
     </div>
   `;
@@ -502,51 +521,78 @@ function renderAdminTab() {
 
 /* ---------------- Print view ---------------- */
 
+function bienBanItemsHtml(s) {
+  const items = s.items.map((it) => ({ ...it, t: tallyOf(it, s.participants) }));
+  return items.map((it, idx) => `
+    <div class="print-item">
+      <div style="font-weight:700">${idx + 1}. ${escapeHtml(it.title)}</div>
+      ${it.note ? `<div style="font-size:12.5px;color:#6B6355">${escapeHtml(it.note)}</div>` : ""}
+      ${it.attachment ? `<div style="font-size:12px;color:#6B6355">📎 Tài liệu đính kèm: ${escapeHtml(it.attachment.name)}</div>` : ""}
+      ${it.t.hidden ? `
+        <div style="font-size:12.5px;color:#6B6355;margin-top:6px">
+          🔒 Biểu quyết kín — kết quả chi tiết chỉ hiển thị cho chủ trì (đăng nhập bằng mã chủ trì để xem đầy đủ). Đã có ${it.t.voted}/${it.t.total} đồng chí biểu quyết.
+        </div>
+      ` : `
+        <table class="print-table">
+          <thead><tr><th>Đồng ý</th><th>Không đồng ý</th><th>Không biểu quyết</th><th>Chưa biểu quyết</th></tr></thead>
+          <tbody><tr><td>${it.t.yes}</td><td>${it.t.no}</td><td>${it.t.abstain}</td><td>${it.t.notYet}</td></tr></tbody>
+        </table>
+        <div class="result-summary">
+          ✅ Kết quả: ${it.t.yes}/${it.t.total} đồng ý = ${pctOf(it.t.yes, it.t.total)}%
+          &nbsp;·&nbsp; ${it.t.no}/${it.t.total} không đồng ý = ${pctOf(it.t.no, it.t.total)}%
+          &nbsp;·&nbsp; ${it.t.abstain}/${it.t.total} không biểu quyết = ${pctOf(it.t.abstain, it.t.total)}%
+        </div>
+        <div style="font-size:12.5px;margin-top:6px">
+          Chi tiết: ${s.participants.map((p) => {
+            const v = it.votes[p.id];
+            const c = v ? CHOICES.find((x) => x.id === v.choice) : null;
+            return `${escapeHtml(p.name)} (${c ? c.label : "chưa biểu quyết"})`;
+          }).join("; ")}
+        </div>
+        ${s.participants.some((p) => it.votes[p.id] && it.votes[p.id].comment) ? `
+          <div style="margin-top:6px">
+            <div style="font-size:12px;font-weight:700;color:#6B6355">Ý kiến:</div>
+            ${s.participants.filter((p) => it.votes[p.id] && it.votes[p.id].comment).map((p) => `
+              <div style="font-size:12.5px;margin-top:2px">• <b>${escapeHtml(p.name)}:</b> ${escapeHtml(it.votes[p.id].comment)}</div>
+            `).join("")}
+          </div>
+        ` : ""}
+      `}
+    </div>
+  `).join("");
+}
+
+function bienBanHeaderHtml(s) {
+  return `
+    <div class="print-head">
+      <div style="font-weight:700">ĐẢNG CỘNG SẢN VIỆT NAM</div>
+      <div style="font-size:12.5px;color:#6B6355;margin-top:2px">${escapeHtml(s.meetingName || "Phiên họp")}</div>
+    </div>
+    <div class="print-title">BIÊN BẢN KẾT QUẢ BIỂU QUYẾT</div>
+    <div class="print-meta-row">
+      <div>Nội dung: <b>${escapeHtml(s.title)}</b></div>
+      <div>Chủ trì: <b>${escapeHtml(s.chairName || "—")}</b></div>
+      <div>Thời gian: ${fmtDateTime(s.createdAt)} — ${s.closedAt ? fmtDateTime(s.closedAt) : "—"}</div>
+      <div>Số thành viên tham gia biểu quyết: <b>${s.participants.length}</b></div>
+    </div>
+  `;
+}
+
 function renderPrintView() {
   const s = state.archive.find((x) => x.id === printSessionId);
   if (!s) return emptyState("Không tìm thấy biên bản", "");
-  const items = s.items.map((it) => ({ ...it, t: tallyOf(it, s.participants) }));
   return `
     <div class="print-outer">
       <div class="print-toolbar no-print">
         <button class="ghost-btn" id="btnBackFromPrint">← Quay lại</button>
-        <button class="primary-btn" id="btnDoPrint">🖨 In biên bản</button>
+        <div style="display:flex;gap:8px">
+          <button class="download-btn" id="btnDownloadResult">⬇️ Tải file kết quả</button>
+          <button class="primary-btn" id="btnDoPrint">🖨 In biên bản</button>
+        </div>
       </div>
       <div class="print-paper">
-        <div class="print-head">
-          <div style="font-weight:700">ĐẢNG CỘNG SẢN VIỆT NAM</div>
-          <div style="font-size:12.5px;color:var(--ink-mute);margin-top:2px">${escapeHtml(s.meetingName || "Phiên họp")}</div>
-        </div>
-        <div class="print-title">BIÊN BẢN KẾT QUẢ BIỂU QUYẾT</div>
-        <div class="print-meta-row">
-          <div>Nội dung: <b>${escapeHtml(s.title)}</b></div>
-          <div>Chủ trì: <b>${escapeHtml(s.chairName || "—")}</b></div>
-          <div>Thời gian: ${fmtDateTime(s.createdAt)} — ${s.closedAt ? fmtDateTime(s.closedAt) : "—"}</div>
-          <div>Số thành viên tham gia biểu quyết: <b>${s.participants.length}</b></div>
-        </div>
-        ${items.map((it, idx) => `
-          <div class="print-item">
-            <div style="font-weight:700">${idx + 1}. ${escapeHtml(it.title)}</div>
-            ${it.note ? `<div style="font-size:12.5px;color:var(--ink-mute)">${escapeHtml(it.note)}</div>` : ""}
-            ${it.attachment ? `<div style="font-size:12px;color:var(--ink-mute)">📎 Tài liệu đính kèm: ${escapeHtml(it.attachment.name)}</div>` : ""}
-            ${it.t.hidden ? `
-              <div style="font-size:12.5px;color:var(--ink-mute);margin-top:6px">
-                🔒 Biểu quyết kín — kết quả chi tiết chỉ hiển thị cho chủ trì (đăng nhập bằng mã chủ trì để xem đầy đủ). Đã có ${it.t.voted}/${it.t.total} đồng chí biểu quyết.
-              </div>
-            ` : `
-              <table class="print-table">
-                <thead><tr><th>Đồng ý</th><th>Không đồng ý</th><th>Không biểu quyết</th><th>Chưa biểu quyết</th></tr></thead>
-                <tbody><tr><td>${it.t.yes}</td><td>${it.t.no}</td><td>${it.t.abstain}</td><td>${it.t.notYet}</td></tr></tbody>
-              </table>
-              <div style="font-size:12.5px;margin-top:4px">
-                Chi tiết: ${s.participants.map((p) => {
-                  const c = CHOICES.find((x) => x.id === it.votes[p.id]);
-                  return `${escapeHtml(p.name)} (${c ? c.label : "chưa biểu quyết"})`;
-                }).join("; ")}
-              </div>
-            `}
-          </div>
-        `).join("")}
+        ${bienBanHeaderHtml(s)}
+        ${bienBanItemsHtml(s)}
         <div class="print-sign-row">
           <div><div style="font-weight:700">THƯ KÝ</div><div style="margin-top:48px">&nbsp;</div></div>
           <div><div style="font-weight:700">CHỦ TRÌ</div><div style="margin-top:6px;font-size:12px;color:var(--ink-mute)">${escapeHtml(s.chairName || "")}</div></div>
@@ -555,9 +601,49 @@ function renderPrintView() {
     </div>
   `;
 }
+
+function downloadBienBanFile(s) {
+  const fullHtml = `<!DOCTYPE html>
+<html lang="vi"><head><meta charset="UTF-8"><title>Biên bản - ${escapeHtml(s.title)}</title>
+<style>
+  body { font-family: Arial, sans-serif; background:#fff; color:#26221C; max-width:720px; margin:24px auto; padding:0 16px; }
+  .print-head { text-align:center; margin-bottom:8px; }
+  .print-title { text-align:center; font-size:19px; font-weight:700; margin:10px 0 16px; letter-spacing:.5px; }
+  .print-meta-row { display:flex; flex-direction:column; gap:3px; font-size:13px; margin-bottom:18px; }
+  .print-item { border-top:1px solid #E4DCC8; padding-top:12px; margin-top:12px; }
+  .print-table { width:100%; border-collapse:collapse; margin-top:6px; font-size:12px; }
+  .print-table th, .print-table td { border:1px solid #E4DCC8; padding:4px 6px; text-align:center; }
+  .print-table th { background:#F1EBDC; }
+  .result-summary { background:#F1EBDC; border:1px solid #E4DCC8; border-radius:8px; padding:8px 12px; margin-top:8px; font-size:13px; font-weight:700; }
+  .print-sign-row { display:flex; justify-content:space-around; margin-top:40px; font-size:12.5px; text-align:center; }
+</style></head>
+<body>
+  ${bienBanHeaderHtml(s)}
+  ${bienBanItemsHtml(s)}
+  <div class="print-sign-row">
+    <div><div style="font-weight:700">THƯ KÝ</div><div style="margin-top:48px">&nbsp;</div></div>
+    <div><div style="font-weight:700">CHỦ TRÌ</div><div style="margin-top:6px;font-size:12px;color:#6B6355">${escapeHtml(s.chairName || "")}</div></div>
+  </div>
+</body></html>`;
+  const blob = new Blob([fullHtml], { type: "text/html;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  const slug = (s.title || "bien-ban").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+  a.href = url;
+  a.download = `bien-ban-${slug || "phien-hop"}-${new Date(s.createdAt).toISOString().slice(0, 10)}.html`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
 function bindPrintView() {
   $("#btnBackFromPrint")?.addEventListener("click", () => { printSessionId = null; render(); });
   $("#btnDoPrint")?.addEventListener("click", () => window.print());
+  $("#btnDownloadResult")?.addEventListener("click", () => {
+    const s = state.archive.find((x) => x.id === printSessionId);
+    if (s) downloadBienBanFile(s);
+  });
 }
 
 /* ---------------- Shared UI ---------------- */
@@ -573,7 +659,21 @@ function bindTabEvents() {
 
   $$(".vote-btn").forEach((btn) => btn.addEventListener("click", async () => {
     if (!currentUser) return openLoginModal();
-    try { const r = await api("/api/session/vote", "POST", { itemId: btn.dataset.item, choice: btn.dataset.choice }, { admin: false }); applyState(r); }
+    const commentInput = $(`#comment-${btn.dataset.item}`);
+    const comment = commentInput ? commentInput.value : "";
+    try { const r = await api("/api/session/vote", "POST", { itemId: btn.dataset.item, choice: btn.dataset.choice, comment }, { admin: false }); applyState(r); }
+    catch (e) { showError(e.message); }
+  }));
+
+  $$("[data-save-comment]").forEach((btn) => btn.addEventListener("click", async () => {
+    if (!currentUser) return openLoginModal();
+    const itemId = btn.dataset.saveComment;
+    const commentInput = $(`#comment-${itemId}`);
+    const comment = commentInput ? commentInput.value : "";
+    const item = findItemById(itemId);
+    const myChoice = item && item.myVote ? item.myVote.choice : null;
+    if (!myChoice) { showError("Đồng chí cần chọn Đồng ý / Không đồng ý / Không biểu quyết trước khi ghi ý kiến"); return; }
+    try { const r = await api("/api/session/vote", "POST", { itemId, choice: myChoice, comment }, { admin: false }); applyState(r); flash("Đã lưu ý kiến"); }
     catch (e) { showError(e.message); }
   }));
 

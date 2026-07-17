@@ -328,7 +328,8 @@ const server = http.createServer(async (req, res) => {
       const isParticipant = db.session.participants.some((p) => p.id === memberId);
       if (!isParticipant) return sendJSON(res, 403, { error: "Bạn không có trong danh sách tham gia biểu quyết phiên này" });
       if (!["yes", "no", "abstain"].includes(body.choice)) return sendJSON(res, 400, { error: "Lựa chọn không hợp lệ" });
-      item.votes[memberId] = body.choice;
+      const comment = String(body.comment || "").trim().slice(0, 500);
+      item.votes[memberId] = { choice: body.choice, comment };
       saveDB(db);
       return sendJSON(res, 200, publicState(db, isAdmin(req), getMemberIdFromToken(req)));
     }
