@@ -67,7 +67,8 @@ function fileToBase64(file) {
 
 async function api(path, method = "GET", body, opts = {}) {
   const headers = { "Content-Type": "application/json" };
-  if (adminKey && opts.admin !== false) headers["x-admin-key"] = adminKey;
+  const useAdmin = opts.admin === true ? true : (opts.admin === false ? false : isChair);
+  if (adminKey && useAdmin) headers["x-admin-key"] = adminKey;
   if (memberToken) headers["x-member-token"] = memberToken;
   const res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
   let data = {};
@@ -203,7 +204,7 @@ async function submitAdminKey() {
   const oldKey = adminKey;
   adminKey = val;
   try {
-    const r = await api("/api/admin/check", "POST");
+    const r = await api("/api/admin/check", "POST", undefined, { admin: true });
     if (!r.ok) throw new Error("Mã chủ trì không đúng");
     localStorage.setItem("vote_admin_key", adminKey);
     isChair = true;
