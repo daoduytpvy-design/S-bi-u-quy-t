@@ -1,0 +1,15 @@
+{
+  "name": "so-bieu-quyet-dien-tu",
+  "version": "2.0.0",
+  "description": "App biểu quyết điện tử cho công tác Đảng (BCH/BTV) - có mật khẩu riêng từng thành viên và đính kèm tài liệu",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "jsdom": "^29.1.1"
+  }
+}
