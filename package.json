@@ -1,8 +1,9 @@
 {
   "name": "so-bieu-quyet-dien-tu",
-  "version": "2.0.0",
-  "description": "App biểu quyết điện tử cho công tác Đảng (BCH/BTV) - có mật khẩu riêng từng thành viên và đính kèm tài liệu",
+  "version": "2.1.0",
+  "description": "App biểu quyết điện tử cho công tác Đảng (BCH/BTV)",
   "main": "server.js",
+  "author": "Ban Xây dựng Đảng xã Châu Quế - Hỗ trợ kỹ thuật: Đào Văn Duy (0354.092.092)",
   "scripts": {
     "start": "node server.js"
   },
@@ -10,6 +11,6 @@
     "node": ">=18"
   },
   "dependencies": {
-    "jsdom": "^29.1.1"
+    "docx": "^9.7.1"
   }
 }
