@@ -74,6 +74,12 @@ async function api(path, method = "GET", body, opts = {}) {
 
 let lastStateJSON = "";
 
+function applyState(newState) {
+  state = newState;
+  lastStateJSON = JSON.stringify(newState);
+  render();
+}
+
 async function loadState(silent) {
   try {
     const fresh = await api("/api/state");
@@ -567,18 +573,18 @@ function bindTabEvents() {
 
   $$(".vote-btn").forEach((btn) => btn.addEventListener("click", async () => {
     if (!currentUser) return openLoginModal();
-    try { await api("/api/session/vote", "POST", { itemId: btn.dataset.item, choice: btn.dataset.choice }, { admin: false }); loadState(true); }
+    try { const r = await api("/api/session/vote", "POST", { itemId: btn.dataset.item, choice: btn.dataset.choice }, { admin: false }); applyState(r); }
     catch (e) { showError(e.message); }
   }));
 
   $$("[data-close-item]").forEach((btn) => btn.addEventListener("click", async () => {
-    try { await api(`/api/session/items/${btn.dataset.closeItem}/close`, "POST"); loadState(true); }
+    try { const r = await api(`/api/session/items/${btn.dataset.closeItem}/close`, "POST"); applyState(r); }
     catch (e) { showError(e.message); }
   }));
 
   $("#btnEndSession")?.addEventListener("click", async () => {
     if (!confirm("Kết thúc phiên họp và lưu biên bản?")) return;
-    try { await api("/api/session/end", "POST"); flash("Đã lưu biên bản phiên họp vào lịch sử"); setTab("history"); }
+    try { const r = await api("/api/session/end", "POST"); applyState(r); flash("Đã lưu biên bản phiên họp vào lịch sử"); setTab("history"); }
     catch (e) { showError(e.message); }
   });
 
@@ -586,21 +592,21 @@ function bindTabEvents() {
     const name = $("#inpName").value, role = $("#inpRole").value, password = $("#inpPassword").value;
     if (!name.trim() || password.length < 4) { showError("Cần nhập họ tên và mật khẩu tối thiểu 4 ký tự"); return; }
     try {
-      await api("/api/roster", "POST", { name, role, password });
-      $("#inpName").value = ""; $("#inpRole").value = ""; $("#inpPassword").value = "";
-      flash("Đã thêm thành viên"); loadState(true);
+      const r = await api("/api/roster", "POST", { name, role, password });
+      applyState(r);
+      flash("Đã thêm thành viên");
     } catch (e) { showError(e.message); }
   });
   $$("[data-remove-member]").forEach((btn) => btn.addEventListener("click", async () => {
     if (!confirm("Xóa thành viên này khỏi danh sách?")) return;
-    try { await api(`/api/roster/${btn.dataset.removeMember}`, "DELETE"); loadState(true); }
+    try { const r = await api(`/api/roster/${btn.dataset.removeMember}`, "DELETE"); applyState(r); }
     catch (e) { showError(e.message); }
   }));
   $$("[data-reset-pw]").forEach((btn) => btn.addEventListener("click", async () => {
     const newPw = prompt("Nhập mật khẩu mới cho thành viên này (tối thiểu 4 ký tự):");
     if (!newPw) return;
     if (newPw.length < 4) { showError("Mật khẩu cần tối thiểu 4 ký tự"); return; }
-    try { await api(`/api/roster/${btn.dataset.resetPw}/reset-password`, "POST", { newPassword: newPw }); flash("Đã đặt lại mật khẩu"); loadState(true); }
+    try { const r = await api(`/api/roster/${btn.dataset.resetPw}/reset-password`, "POST", { newPassword: newPw }); applyState(r); flash("Đã đặt lại mật khẩu"); }
     catch (e) { showError(e.message); }
   }));
 
@@ -620,9 +626,9 @@ function bindTabEvents() {
       } catch (e) { showError(e.message); return; }
     }
     try {
-      await api("/api/session/items", "POST", { title, note, attachment });
-      $("#inpItemTitle").value = ""; $("#inpItemNote").value = ""; if (fileInput) fileInput.value = "";
-      loadState(true);
+      const r = await api("/api/session/items", "POST", { title, note, attachment });
+      applyState(r);
+      flash(attachment ? "Đã thêm nội dung và đính kèm tài liệu" : "Đã thêm nội dung");
     } catch (e) { showError(e.message); }
   });
 
@@ -633,8 +639,12 @@ function bindTabEvents() {
     const votingType = ($("input[name=votingType]:checked") || {}).value || "public";
     const participantIds = $$(".chk-participant:checked").map((c) => c.value);
     if (!title.trim() || participantIds.length === 0) return;
-    try { await api("/api/session", "POST", { title, meetingName, chairName, votingType, participantIds }); flash("Đã mở phiên biểu quyết"); setTab("vote"); }
-    catch (e) { showError(e.message); }
+    try {
+      const r = await api("/api/session", "POST", { title, meetingName, chairName, votingType, participantIds });
+      applyState(r);
+      flash("Đã mở phiên biểu quyết");
+      setTab("vote");
+    } catch (e) { showError(e.message); }
   });
 }
 
