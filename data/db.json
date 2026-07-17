@@ -1,0 +1,73 @@
+{
+  "roster": [
+    {
+      "id": "m_mroavmau_boriv8",
+      "name": "Nguyễn Thanh Tuấn",
+      "role": "Phó ban xây dựng Đảng",
+      "salt": "8a9af9845e75d78f296f8677ee173b87",
+      "passwordHash": "56de0a9ad6010b6c43812fd542fd0542a1180deb6a098726cf883e1e930cc2650758bb416bb8a78d2d11f9e09a59c79c3fdb48c7128296731738cee4e3c36ccb"
+    },
+    {
+      "id": "m_mroawmv5_ibifiw",
+      "name": "Phạm Minh chính",
+      "role": "Chủ tịch",
+      "salt": "fceba87ff60eb8d18b035c9ea3d4d25b",
+      "passwordHash": "78da8bad80c40948adc1d9def8d51db9c09ff5eb8d9856e7154b0a3638721b7d6d41c2dfa9166013aaddefdba48ad930a5b506f577211fed534ebdbf2e5cca6b"
+    },
+    {
+      "id": "m_mroax40a_fjgnj5",
+      "name": "Hoàng Anh Quang",
+      "role": "Chánh văn phòng",
+      "salt": "dac0a90ae682f7d8eacf08144b268992",
+      "passwordHash": "c958cf085d5b026c772403fe470f0a510244d53060cc5330fb6d2da4d05fe04d6e02b5ce6d47086946b748860e14dc9cd7e76b994afad532147ebfa989ac6cd8"
+    }
+  ],
+  "session": null,
+  "archive": [
+    {
+      "id": "s_mroaxbzt_v5e0sz",
+      "title": "Kết nạp đảng viên mới",
+      "meetingName": "Họp Ban thường vụ",
+      "chairName": "Phạm Trung Kiên",
+      "createdAt": "2026-07-17T02:11:12.762Z",
+      "status": "closed",
+      "votingType": "public",
+      "participants": [
+        {
+          "id": "m_mroavmau_boriv8",
+          "name": "Nguyễn Thanh Tuấn",
+          "role": "Phó ban xây dựng Đảng"
+        },
+        {
+          "id": "m_mroawmv5_ibifiw",
+          "name": "Phạm Minh chính",
+          "role": "Chủ tịch"
+        },
+        {
+          "id": "m_mroax40a_fjgnj5",
+          "name": "Hoàng Anh Quang",
+          "role": "Chánh văn phòng"
+        }
+      ],
+      "items": [
+        {
+          "id": "i_mroayzdk_y6qdg3",
+          "title": "ada",
+          "note": "adad",
+          "status": "closed",
+          "votes": {
+            "m_mroax40a_fjgnj5": "yes",
+            "m_mroavmau_boriv8": "yes",
+            "m_mroawmv5_ibifiw": "yes"
+          },
+          "attachment": {
+            "name": "KH thực hiện số hoá Hồ sơ đảng viên điện tử.doc",
+            "storedName": "i_mroayzdk_y6qdg3__KH thực hiện số hoá Hồ sơ đảng viên điện tử.doc",
+            "size": 78336
+          }
+        }
+      ],
+      "closedAt": "2026-07-17T02:13:04.580Z"
+    }
+  ]
+}
