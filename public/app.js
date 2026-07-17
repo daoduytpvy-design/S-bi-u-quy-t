@@ -422,6 +422,17 @@ function renderRosterTab() {
   let html = `<div class="section-head">Danh sách Ủy viên BCH / BTV</div>`;
   if (isChair) {
     html += `
+      <div class="backup-box">
+        <div>
+          <div style="font-weight:700;font-size:13px">💾 Sao lưu / khôi phục danh sách</div>
+          <div class="file-hint" style="margin-top:2px">Vì máy chủ miễn phí có thể tự xóa dữ liệu khi không ai dùng lâu, hãy <b>Xuất danh sách</b> để lưu 1 bản trên máy sau mỗi lần thêm/sửa thành viên. Nếu vào app thấy danh sách trống bất thường, dùng <b>Nhập danh sách</b> để khôi phục lại ngay, không cần đặt lại mật khẩu.</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="ghost-btn" id="btnExportRoster">⬇️ Xuất danh sách</button>
+          <button class="ghost-btn" id="btnImportRosterTrigger">⬆️ Nhập danh sách</button>
+          <input type="file" id="inpImportRoster" accept=".json" style="display:none" />
+        </div>
+      </div>
       <div class="inline-form">
         <input class="input" id="inpName" placeholder="Họ và tên" style="flex:1 1 160px" />
         <input class="input" id="inpRole" placeholder="Chức vụ" style="flex:1 1 140px" />
@@ -588,7 +599,7 @@ function renderPrintView() {
       <div class="print-toolbar no-print">
         <button class="ghost-btn" id="btnBackFromPrint">← Quay lại</button>
         <div style="display:flex;gap:8px">
-          <button class="download-btn" id="btnDownloadResult">⬇️ Tải file kết quả</button>
+          <button class="download-btn" id="btnDownloadResult">⬇️ Tải file Word (.docx)</button>
           <button class="primary-btn" id="btnDoPrint">🖨 In biên bản</button>
         </div>
       </div>
@@ -599,52 +610,22 @@ function renderPrintView() {
           <div><div style="font-weight:700">THƯ KÝ</div><div style="margin-top:48px">&nbsp;</div></div>
           <div><div style="font-weight:700">CHỦ TRÌ</div><div style="margin-top:6px;font-size:12px;color:var(--ink-mute)">${escapeHtml(s.chairName || "")}</div></div>
         </div>
+        <div style="text-align:center;font-size:11px;color:var(--ink-faint);margin-top:24px">Phát triển bởi Ban Xây dựng Đảng xã Châu Quế · Hỗ trợ kỹ thuật: Đào Văn Duy - 0354.092.092</div>
       </div>
     </div>
   `;
 }
 
-function downloadBienBanFile(s) {
-  const fullHtml = `<!DOCTYPE html>
-<html lang="vi"><head><meta charset="UTF-8"><title>Biên bản - ${escapeHtml(s.title)}</title>
-<style>
-  body { font-family: Arial, sans-serif; background:#fff; color:#26221C; max-width:720px; margin:24px auto; padding:0 16px; }
-  .print-head { text-align:center; margin-bottom:8px; }
-  .print-title { text-align:center; font-size:19px; font-weight:700; margin:10px 0 16px; letter-spacing:.5px; }
-  .print-meta-row { display:flex; flex-direction:column; gap:3px; font-size:13px; margin-bottom:18px; }
-  .print-item { border-top:1px solid #E4DCC8; padding-top:12px; margin-top:12px; }
-  .print-table { width:100%; border-collapse:collapse; margin-top:6px; font-size:12px; }
-  .print-table th, .print-table td { border:1px solid #E4DCC8; padding:4px 6px; text-align:center; }
-  .print-table th { background:#F1EBDC; }
-  .result-summary { background:#F1EBDC; border:1px solid #E4DCC8; border-radius:8px; padding:8px 12px; margin-top:8px; font-size:13px; font-weight:700; }
-  .print-sign-row { display:flex; justify-content:space-around; margin-top:40px; font-size:12.5px; text-align:center; }
-</style></head>
-<body>
-  ${bienBanHeaderHtml(s)}
-  ${bienBanItemsHtml(s)}
-  <div class="print-sign-row">
-    <div><div style="font-weight:700">THƯ KÝ</div><div style="margin-top:48px">&nbsp;</div></div>
-    <div><div style="font-weight:700">CHỦ TRÌ</div><div style="margin-top:6px;font-size:12px;color:#6B6355">${escapeHtml(s.chairName || "")}</div></div>
-  </div>
-</body></html>`;
-  const blob = new Blob([fullHtml], { type: "text/html;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  const slug = (s.title || "bien-ban").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
-  a.href = url;
-  a.download = `bien-ban-${slug || "phien-hop"}-${new Date(s.createdAt).toISOString().slice(0, 10)}.html`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+function docxDownloadUrl(sessionId) {
+  const key = adminKey || memberToken;
+  return `/api/archive/${encodeURIComponent(sessionId)}/docx?key=${encodeURIComponent(key)}`;
 }
 
 function bindPrintView() {
   $("#btnBackFromPrint")?.addEventListener("click", () => { printSessionId = null; render(); });
   $("#btnDoPrint")?.addEventListener("click", () => window.print());
   $("#btnDownloadResult")?.addEventListener("click", () => {
-    const s = state.archive.find((x) => x.id === printSessionId);
-    if (s) downloadBienBanFile(s);
+    if (printSessionId) window.location.href = docxDownloadUrl(printSessionId);
   });
 }
 
@@ -688,6 +669,40 @@ function bindTabEvents() {
     if (!confirm("Kết thúc phiên họp và lưu biên bản?")) return;
     try { const r = await api("/api/session/end", "POST"); applyState(r); flash("Đã lưu biên bản phiên họp vào lịch sử"); setTab("history"); }
     catch (e) { showError(e.message); }
+  });
+
+  $("#btnExportRoster")?.addEventListener("click", async () => {
+    try {
+      const r = await api("/api/roster/export", "GET");
+      const blob = new Blob([JSON.stringify(r, null, 2)], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `danh-sach-thanh-vien-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      flash(`Đã xuất ${r.roster.length} thành viên ra file`);
+    } catch (e) { showError(e.message); }
+  });
+
+  $("#btnImportRosterTrigger")?.addEventListener("click", () => $("#inpImportRoster")?.click());
+
+  $("#inpImportRoster")?.addEventListener("change", async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const data = JSON.parse(text);
+      const roster = Array.isArray(data) ? data : data.roster;
+      if (!Array.isArray(roster)) { showError("File không đúng định dạng danh sách thành viên"); return; }
+      if (!confirm(`File này có ${roster.length} thành viên. Việc nhập sẽ THAY THẾ TOÀN BỘ danh sách hiện tại (${state.roster.length} người). Tiếp tục?`)) { e.target.value = ""; return; }
+      const r = await api("/api/roster/import", "POST", { roster });
+      applyState(r);
+      flash(`Đã khôi phục ${roster.length} thành viên`);
+    } catch (err) { showError("Không đọc được file: " + err.message); }
+    e.target.value = "";
   });
 
   $("#btnAddMember")?.addEventListener("click", async () => {

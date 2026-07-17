@@ -1,14 +1,22 @@
 /* ============================================================
    SỔ BIỂU QUYẾT ĐIỆN TỬ — server độc lập (bản 2)
-   Có: mật khẩu riêng từng thành viên, đính kèm tài liệu.
-   Chạy bằng Node.js thuần, KHÔNG cần "npm install" gì cả.
-   Khởi động:  node server.js
+   Có: mật khẩu riêng từng thành viên, đính kèm tài liệu, xuất biên bản Word.
+   Phát triển bởi Ban Xây dựng Đảng xã Châu Quế.
+   Hỗ trợ kỹ thuật: Đào Văn Duy - 0354.092.092
+   Khởi động:  node server.js  (cần chạy "npm install" một lần trước đó)
    ============================================================ */
 
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const {
+  Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell,
+  AlignmentType, HeadingLevel, BorderStyle, WidthType, VerticalAlign,
+  Header, Footer, convertMillimetersToTwip,
+} = require("docx");
+
+const APP_CREDIT = "Phát triển bởi Ban Xây dựng Đảng xã Châu Quế · Hỗ trợ kỹ thuật: Đào Văn Duy - 0354.092.092";
 
 const PORT = process.env.PORT || 3000;
 const ADMIN_KEY = process.env.ADMIN_KEY || "doimatkhaunay123";
@@ -206,6 +214,192 @@ function saveAttachments(itemId, attachments) {
   return saved;
 }
 
+/* ---------- Xuất biên bản dạng Word (.docx) ---------- */
+
+const CHOICE_LABELS = { yes: "Đồng ý", no: "Không đồng ý", abstain: "Không biểu quyết" };
+const FONT = "Times New Roman";
+const NO_BORDERS = {
+  top: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+  bottom: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+  left: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+  right: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+  insideHorizontal: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+  insideVertical: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+};
+const GRID_BORDERS = {
+  top: { style: BorderStyle.SINGLE, size: 4, color: "999999" },
+  bottom: { style: BorderStyle.SINGLE, size: 4, color: "999999" },
+  left: { style: BorderStyle.SINGLE, size: 4, color: "999999" },
+  right: { style: BorderStyle.SINGLE, size: 4, color: "999999" },
+  insideHorizontal: { style: BorderStyle.SINGLE, size: 4, color: "999999" },
+  insideVertical: { style: BorderStyle.SINGLE, size: 4, color: "999999" },
+};
+
+function fmtVNDate(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return `ngày ${String(d.getDate()).padStart(2, "0")} tháng ${String(d.getMonth() + 1).padStart(2, "0")} năm ${d.getFullYear()}`;
+}
+function fmtVNDateTime(iso) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")} ngày ${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+}
+function run(text, opts = {}) { return new TextRun({ text: String(text), font: FONT, ...opts }); }
+function para(children, opts = {}) {
+  return new Paragraph({ children: Array.isArray(children) ? children : [run(children)], font: FONT, ...opts });
+}
+function tallyOfServer(item, participants) {
+  const total = participants.length;
+  if (item.resultsHidden) {
+    const voted = item.votedCount || 0;
+    return { yes: null, no: null, abstain: null, total, voted, notYet: total - voted, hidden: true };
+  }
+  const counts = { yes: 0, no: 0, abstain: 0 };
+  Object.values(item.votes || {}).forEach((v) => { const c = v && v.choice; if (counts[c] !== undefined) counts[c]++; });
+  const voted = Object.keys(item.votes || {}).length;
+  return { ...counts, total, voted, notYet: total - voted, hidden: false };
+}
+function pctOfServer(n, total) { return total === 0 ? 0 : Math.round((n / total) * 100); }
+
+function gridCell(text, opts = {}) {
+  return new TableCell({
+    width: { size: opts.width || 25, type: WidthType.PERCENTAGE },
+    verticalAlign: VerticalAlign.CENTER,
+    children: [para(text, { alignment: AlignmentType.CENTER, ...(opts.paraOpts || {}) })],
+  });
+}
+
+function buildBienBanDocx(session) {
+  const children = [];
+
+  // Khối tiêu đề tổ chức (2 cột, không viền)
+  children.push(new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    borders: NO_BORDERS,
+    rows: [new TableRow({
+      children: [
+        new TableCell({
+          width: { size: 50, type: WidthType.PERCENTAGE },
+          children: [
+            para((session.meetingName || "PHIÊN HỌP").toUpperCase(), { alignment: AlignmentType.CENTER, children: [run((session.meetingName || "PHIÊN HỌP").toUpperCase(), { bold: true, size: 24 })] }),
+            para("", { alignment: AlignmentType.CENTER, children: [run("——————", { size: 24 })] }),
+          ],
+        }),
+        new TableCell({
+          width: { size: 50, type: WidthType.PERCENTAGE },
+          children: [
+            para("", { alignment: AlignmentType.CENTER, children: [run("ĐẢNG CỘNG SẢN VIỆT NAM", { bold: true, size: 24 })] }),
+            para("", { alignment: AlignmentType.CENTER, children: [run(fmtVNDate(session.createdAt), { italics: true, size: 22 })] }),
+          ],
+        }),
+      ],
+    })],
+  }));
+
+  children.push(para("", { spacing: { before: 200 } }));
+  children.push(para("", { alignment: AlignmentType.CENTER, spacing: { after: 60 }, children: [run("BIÊN BẢN", { bold: true, size: 32 })] }));
+  children.push(para("", { alignment: AlignmentType.CENTER, spacing: { after: 240 }, children: [run(`Kết quả biểu quyết: ${session.title}`, { bold: true, size: 26 })] }));
+
+  const metaLines = [
+    `Nội dung trình biểu quyết: ${session.title}`,
+    `Chủ trì: ${session.chairName || "—"}`,
+    `Hình thức biểu quyết: ${session.votingType === "secret" ? "Kín" : "Công khai"}`,
+    `Thời gian: ${fmtVNDateTime(session.createdAt)} — ${session.closedAt ? fmtVNDateTime(session.closedAt) : "—"}`,
+    `Số thành viên tham gia biểu quyết: ${session.participants.length}`,
+  ];
+  metaLines.forEach((line) => children.push(para(line, { spacing: { after: 60 }, children: [run(line, { size: 24 })] })));
+
+  children.push(para("", { spacing: { after: 120 } }));
+
+  session.items.forEach((item, idx) => {
+    const t = tallyOfServer(item, session.participants);
+    children.push(para("", { spacing: { before: 200, after: 80 }, children: [run(`${idx + 1}. ${item.title}`, { bold: true, size: 26 })] }));
+    if (item.note) children.push(para("", { spacing: { after: 60 }, children: [run(item.note, { italics: true, size: 22, color: "6B6355" })] }));
+    if (item.attachments && item.attachments.length) {
+      children.push(para("", { spacing: { after: 60 }, children: [run(`Tài liệu đính kèm: ${item.attachments.map((a) => a.name).join(", ")}`, { size: 22, color: "6B6355" })] }));
+    }
+
+    if (t.hidden) {
+      children.push(para("", { spacing: { after: 160 }, children: [run(`Biểu quyết kín — kết quả chi tiết chỉ hiển thị cho chủ trì. Đã có ${t.voted}/${t.total} đồng chí biểu quyết.`, { italics: true, size: 22 })] }));
+      return;
+    }
+
+    children.push(new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      borders: GRID_BORDERS,
+      rows: [
+        new TableRow({ children: [
+          gridCell("Đồng ý", { paraOpts: { children: [run("Đồng ý", { bold: true, size: 22 })] } }),
+          gridCell("Không đồng ý", { paraOpts: { children: [run("Không đồng ý", { bold: true, size: 22 })] } }),
+          gridCell("Không biểu quyết", { paraOpts: { children: [run("Không biểu quyết", { bold: true, size: 22 })] } }),
+          gridCell("Chưa biểu quyết", { paraOpts: { children: [run("Chưa biểu quyết", { bold: true, size: 22 })] } }),
+        ] }),
+        new TableRow({ children: [
+          gridCell(String(t.yes), { paraOpts: { children: [run(String(t.yes), { size: 22 })] } }),
+          gridCell(String(t.no), { paraOpts: { children: [run(String(t.no), { size: 22 })] } }),
+          gridCell(String(t.abstain), { paraOpts: { children: [run(String(t.abstain), { size: 22 })] } }),
+          gridCell(String(t.notYet), { paraOpts: { children: [run(String(t.notYet), { size: 22 })] } }),
+        ] }),
+      ],
+    }));
+
+    const resultText = `Kết quả: ${t.yes}/${t.total} đồng ý = ${pctOfServer(t.yes, t.total)}%  ·  ${t.no}/${t.total} không đồng ý = ${pctOfServer(t.no, t.total)}%  ·  ${t.abstain}/${t.total} không biểu quyết = ${pctOfServer(t.abstain, t.total)}%`;
+    children.push(para("", { spacing: { before: 120, after: 80 }, children: [run(resultText, { bold: true, size: 23 })] }));
+
+    const detail = session.participants.map((p) => {
+      const v = item.votes[p.id];
+      const label = v ? CHOICE_LABELS[v.choice] : "chưa biểu quyết";
+      return `${p.name} (${label})`;
+    }).join("; ");
+    children.push(para("", { spacing: { after: 60 }, children: [run(`Chi tiết: ${detail}`, { size: 22 })] }));
+
+    const commentEntries = session.participants.filter((p) => item.votes[p.id] && item.votes[p.id].comment);
+    if (commentEntries.length) {
+      children.push(para("", { spacing: { before: 40, after: 40 }, children: [run("Ý kiến:", { bold: true, size: 22, color: "6B6355" })] }));
+      commentEntries.forEach((p) => {
+        children.push(para("", { spacing: { after: 20 }, indent: { left: convertMillimetersToTwip(5) }, children: [run(`• ${p.name}: ${item.votes[p.id].comment}`, { size: 22 })] }));
+      });
+    }
+  });
+
+  children.push(para("", { spacing: { before: 400 } }));
+  children.push(new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    borders: NO_BORDERS,
+    rows: [new TableRow({
+      children: [
+        new TableCell({ width: { size: 50, type: WidthType.PERCENTAGE }, children: [
+          para("", { alignment: AlignmentType.CENTER, children: [run("THƯ KÝ", { bold: true, size: 24 })] }),
+          para("", { spacing: { before: 800 } }),
+        ] }),
+        new TableCell({ width: { size: 50, type: WidthType.PERCENTAGE }, children: [
+          para("", { alignment: AlignmentType.CENTER, children: [run("CHỦ TRÌ", { bold: true, size: 24 })] }),
+          para("", { alignment: AlignmentType.CENTER, spacing: { before: 80 }, children: [run(session.chairName || "", { italics: true, size: 22 })] }),
+        ] }),
+      ],
+    })],
+  }));
+
+  children.push(para("", { spacing: { before: 500 }, alignment: AlignmentType.CENTER, children: [run(APP_CREDIT, { italics: true, size: 18, color: "9C8F72" })] }));
+
+  return new Document({
+    sections: [{
+      properties: {
+        page: {
+          size: { width: convertMillimetersToTwip(210), height: convertMillimetersToTwip(297) },
+          margin: {
+            top: convertMillimetersToTwip(20), bottom: convertMillimetersToTwip(20),
+            left: convertMillimetersToTwip(30), right: convertMillimetersToTwip(20),
+          },
+        },
+      },
+      children,
+    }],
+  });
+}
+
+
 /* ---------- Server ---------- */
 
 const server = http.createServer(async (req, res) => {
@@ -244,6 +438,31 @@ const server = http.createServer(async (req, res) => {
     }
 
     /* ---- Quản lý danh sách thành viên (chủ trì) ---- */
+    if (pathname === "/api/roster/export" && req.method === "GET") {
+      if (!isAdmin(req)) return sendJSON(res, 401, { error: "Cần mã chủ trì hợp lệ" });
+      const db = loadDB();
+      // Xuất đầy đủ (kèm passwordHash + salt đã mã hóa) để nhập lại là dùng được ngay, không cần đặt lại mật khẩu
+      return sendJSON(res, 200, { roster: db.roster, exportedAt: new Date().toISOString() });
+    }
+    if (pathname === "/api/roster/import" && req.method === "POST") {
+      if (!isAdmin(req)) return sendJSON(res, 401, { error: "Cần mã chủ trì hợp lệ" });
+      const body = await readBody(req);
+      if (!Array.isArray(body.roster)) return sendJSON(res, 400, { error: "File không đúng định dạng danh sách thành viên" });
+      const sanitized = body.roster
+        .map((m) => ({
+          id: typeof m.id === "string" && m.id ? m.id : uid("m"),
+          name: String(m.name || "").trim(),
+          role: String(m.role || "Ủy viên").trim(),
+          passwordHash: typeof m.passwordHash === "string" ? m.passwordHash : undefined,
+          salt: typeof m.salt === "string" ? m.salt : undefined,
+        }))
+        .filter((m) => m.name);
+      const db = loadDB();
+      db.roster = sanitized;
+      saveDB(db);
+      memberTokens.clear(); // buộc mọi người đăng nhập lại cho an toàn sau khi thay đổi danh sách
+      return sendJSON(res, 200, publicState(db, true, null));
+    }
     if (pathname === "/api/roster" && req.method === "POST") {
       if (!isAdmin(req)) return sendJSON(res, 401, { error: "Cần mã chủ trì hợp lệ" });
       const body = await readBody(req);
@@ -358,6 +577,33 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === "/api/admin/check" && req.method === "POST") {
       return sendJSON(res, 200, { ok: isAdmin(req) });
+    }
+
+    const docxMatch = pathname.match(/^\/api\/archive\/([\w-]+)\/docx$/);
+    if (docxMatch && req.method === "GET") {
+      const key = u.searchParams.get("key") || "";
+      const adminOk = key === ADMIN_KEY;
+      const memberEntry = memberTokens.get(key);
+      if (!adminOk && !memberEntry) return sendJSON(res, 401, { error: "Không có quyền tải biên bản này" });
+      const db = loadDB();
+      const rawSession = db.archive.find((s) => s.id === docxMatch[1]);
+      if (!rawSession) { res.writeHead(404); return res.end("Không tìm thấy phiên họp"); }
+      const session = redactSession(rawSession, adminOk, memberEntry ? memberEntry.memberId : null);
+      try {
+        const doc = buildBienBanDocx(session);
+        const buf = await Packer.toBuffer(doc);
+        const slug = (session.title || "bien-ban").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+        const filename = `bien-ban-${slug || "phien-hop"}-${new Date(session.createdAt).toISOString().slice(0, 10)}.docx`;
+        const encodedName = encodeURIComponent(filename);
+        res.writeHead(200, {
+          "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          "Content-Disposition": `attachment; filename="${encodedName}"; filename*=UTF-8''${encodedName}`,
+          "Content-Length": buf.length,
+        });
+        return res.end(buf);
+      } catch (err) {
+        return sendJSON(res, 500, { error: "Không tạo được file Word: " + err.message });
+      }
     }
 
     if (pathname.startsWith("/files/") && req.method === "GET") {
