@@ -170,13 +170,22 @@ function serveUpload(req, res, filename, query) {
   const key = query.get("key") || "";
   const adminOk = key === ADMIN_KEY;
   const memberOk = memberTokens.has(key);
-  if (!adminOk && !memberOk) { return sendJSON(res, 401, { error: "Không có quyền truy cập tài liệu này" }); }
+  if (!adminOk && !memberOk) { return sendJSON(res, 401, { error: "Không có quyền truy cập tài liệu này (mã đăng nhập không đúng hoặc đã hết hạn — hãy đăng nhập lại rồi thử lại)" }); }
   const filePath = path.join(UPLOADS_DIR, path.basename(filename));
   if (!filePath.startsWith(UPLOADS_DIR)) { res.writeHead(403); return res.end("Forbidden"); }
   fs.readFile(filePath, (err, data) => {
-    if (err) { res.writeHead(404); return res.end("Không tìm thấy tài liệu"); }
+    if (err) { res.writeHead(404); return res.end("Không tìm thấy tài liệu (có thể máy chủ đã khởi động lại và tài liệu bị mất, hãy tải lên lại)"); }
     const ext = path.extname(filePath);
-    res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream" });
+    // Tên gốc = phần sau dấu "__" đầu tiên (mã nội bộ dùng "__" làm dấu ngăn cách, còn itemId có thể chứa "_" đơn lẻ)
+    const base = path.basename(filename);
+    const sepIndex = base.indexOf("__");
+    const originalName = sepIndex >= 0 ? base.slice(sepIndex + 2) : base;
+    const encodedName = encodeURIComponent(originalName);
+    res.writeHead(200, {
+      "Content-Type": MIME[ext] || "application/octet-stream",
+      "Content-Disposition": `attachment; filename="${encodedName}"; filename*=UTF-8''${encodedName}`,
+      "Content-Length": data.length,
+    });
     res.end(data);
   });
 }
@@ -343,7 +352,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname.startsWith("/files/") && req.method === "GET") {
-      return serveUpload(req, res, pathname.replace("/files/", ""), u.searchParams);
+      return serveUpload(req, res, decodeURIComponent(pathname.replace("/files/", "")), u.searchParams);
     }
 
     if (pathname.startsWith("/api/")) return sendJSON(res, 404, { error: "Không tìm thấy API" });
