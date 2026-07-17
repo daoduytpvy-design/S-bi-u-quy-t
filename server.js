@@ -15,7 +15,7 @@ const ADMIN_KEY = process.env.ADMIN_KEY || "doimatkhaunay123";
 const DB_PATH = path.join(__dirname, "data", "db.json");
 const UPLOADS_DIR = path.join(__dirname, "data", "uploads");
 const PUBLIC_DIR = path.join(__dirname, "public");
-const MAX_BODY = 15 * 1024 * 1024; // ~15MB (đủ cho file đính kèm ~10MB)
+const MAX_BODY = 40 * 1024 * 1024; // ~40MB (đủ cho nhiều file đính kèm cùng lúc)
 
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
@@ -122,7 +122,7 @@ function readBody(req) {
       size += c.length;
       if (size > MAX_BODY) {
         req.destroy();
-        reject(new Error("Dữ liệu gửi lên quá lớn (giới hạn ~10MB cho file đính kèm)"));
+        reject(new Error("Dữ liệu gửi lên quá lớn (tổng các file đính kèm vượt quá ~28MB cho 1 lần thêm nội dung)"));
         return;
       }
       chunks.push(c);
@@ -190,14 +190,20 @@ function serveUpload(req, res, filename, query) {
   });
 }
 
-function saveAttachment(itemId, attachment) {
-  // attachment: { name, mime, dataBase64 }
-  if (!attachment || !attachment.dataBase64 || !attachment.name) return null;
-  const safeName = attachment.name.replace(/[^\w.\-\u00C0-\u1EF9 ]/g, "_");
-  const storedName = `${itemId}__${safeName}`;
-  const buf = Buffer.from(attachment.dataBase64, "base64");
-  fs.writeFileSync(path.join(UPLOADS_DIR, storedName), buf);
-  return { name: attachment.name, storedName, size: buf.length };
+function saveAttachments(itemId, attachments) {
+  // attachments: [{ name, mime, dataBase64 }, ...]
+  const list = Array.isArray(attachments) ? attachments : (attachments ? [attachments] : []);
+  const saved = [];
+  for (const att of list) {
+    if (!att || !att.dataBase64 || !att.name) continue;
+    const safeName = att.name.replace(/[^\w.\-\u00C0-\u1EF9 ]/g, "_");
+    const shortId = crypto.randomBytes(4).toString("hex"); // tránh trùng tên khi nhiều file
+    const storedName = `${itemId}-${shortId}__${safeName}`;
+    const buf = Buffer.from(att.dataBase64, "base64");
+    fs.writeFileSync(path.join(UPLOADS_DIR, storedName), buf);
+    saved.push({ name: att.name, storedName, size: buf.length });
+  }
+  return saved;
 }
 
 /* ---------- Server ---------- */
@@ -298,9 +304,11 @@ const server = http.createServer(async (req, res) => {
       const db = loadDB();
       if (!db.session) return sendJSON(res, 400, { error: "Chưa có phiên biểu quyết" });
       if (!body.title || !body.title.trim()) return sendJSON(res, 400, { error: "Thiếu tiêu đề nội dung" });
+      const rawAttachments = Array.isArray(body.attachments) ? body.attachments : (body.attachment ? [body.attachment] : []);
+      if (rawAttachments.length > 10) return sendJSON(res, 400, { error: "Chỉ được đính kèm tối đa 10 file mỗi lần" });
       const itemId = uid("i");
-      const attachment = saveAttachment(itemId, body.attachment);
-      db.session.items.push({ id: itemId, title: body.title.trim(), note: (body.note || "").trim(), status: "open", votes: {}, attachment });
+      const attachments = saveAttachments(itemId, rawAttachments);
+      db.session.items.push({ id: itemId, title: body.title.trim(), note: (body.note || "").trim(), status: "open", votes: {}, attachments });
       saveDB(db);
       return sendJSON(res, 200, publicState(db, isAdmin(req), getMemberIdFromToken(req)));
     }

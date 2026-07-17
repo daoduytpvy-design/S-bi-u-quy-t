@@ -313,10 +313,10 @@ function renderVoteTab() {
   return html;
 }
 
-function attachmentUrl(item) {
-  if (!item.attachment) return null;
+function attachmentUrl(att) {
+  if (!att) return null;
   const key = adminKey || memberToken;
-  return `/files/${encodeURIComponent(item.attachment.storedName)}?key=${encodeURIComponent(key)}`;
+  return `/files/${encodeURIComponent(att.storedName)}?key=${encodeURIComponent(key)}`;
 }
 
 function renderItemCard(item, index, participants, currentUserForVote) {
@@ -385,9 +385,10 @@ function renderItemCard(item, index, participants, currentUserForVote) {
     .map((x) => `<div class="comment-item"><b>${escapeHtml(x.p.name)}:</b> ${escapeHtml(x.v.comment)}</div>`)
     .join("");
 
-  const attUrl = attachmentUrl(item);
-  const attachmentHtml = item.attachment
-    ? `<div class="attachment-box">📎 <a href="${attUrl}" target="_blank" rel="noopener">${escapeHtml(item.attachment.name)}</a> <span style="color:var(--ink-faint)">(${Math.round(item.attachment.size / 1024)} KB)</span></div>`
+  const attachmentsHtml = (item.attachments && item.attachments.length)
+    ? `<div class="attachment-list">` + item.attachments.map((att) =>
+        `<div class="attachment-box">📎 <a href="${attachmentUrl(att)}" target="_blank" rel="noopener">${escapeHtml(att.name)}</a> <span style="color:var(--ink-faint)">(${Math.round(att.size / 1024)} KB)</span></div>`
+      ).join("") + `</div>`
     : "";
 
   const closeBtn = (!closed) ? `<div style="display:flex;justify-content:flex-end;margin-top:10px">
@@ -401,7 +402,7 @@ function renderItemCard(item, index, participants, currentUserForVote) {
         <div style="flex:1">
           <div class="item-title">${escapeHtml(item.title)}</div>
           ${item.note ? `<div class="item-note">${escapeHtml(item.note)}</div>` : ""}
-          ${attachmentHtml}
+          ${attachmentsHtml}
         </div>
         <div class="item-status ${closed ? "closed" : "open"}">${closed ? "Đã khóa" : "Đang mở"}</div>
       </div>
@@ -476,8 +477,8 @@ function renderAdminTab() {
         <input class="input" id="inpItemTitle" placeholder="VD: Kết nạp đảng viên Nguyễn Văn A" />
         <input class="input" id="inpItemNote" placeholder="Ghi chú thêm (không bắt buộc)" />
         <div class="file-input-wrap">
-          <input type="file" id="inpItemFile" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.xls,.xlsx" />
-          <div class="file-hint">Đính kèm tài liệu liên quan (đơn, lý lịch, biên bản chi bộ...) — tối đa ${MAX_FILE_MB}MB, không bắt buộc.</div>
+          <input type="file" id="inpItemFile" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.xls,.xlsx" multiple />
+          <div class="file-hint">Đính kèm tài liệu liên quan (đơn, lý lịch, biên bản chi bộ...) — chọn thoải mái nhiều file cùng lúc (giữ Ctrl khi chọn), mỗi file tối đa ${MAX_FILE_MB}MB, tối đa 10 file, không bắt buộc.</div>
         </div>
         <button class="primary-btn" id="btnAddItem">➕ Thêm nội dung</button>
       </div>
@@ -527,7 +528,7 @@ function bienBanItemsHtml(s) {
     <div class="print-item">
       <div style="font-weight:700">${idx + 1}. ${escapeHtml(it.title)}</div>
       ${it.note ? `<div style="font-size:12.5px;color:#6B6355">${escapeHtml(it.note)}</div>` : ""}
-      ${it.attachment ? `<div style="font-size:12px;color:#6B6355">📎 Tài liệu đính kèm: ${escapeHtml(it.attachment.name)}</div>` : ""}
+      ${it.attachments && it.attachments.length ? `<div style="font-size:12px;color:#6B6355">📎 Tài liệu đính kèm: ${it.attachments.map((a) => escapeHtml(a.name)).join(", ")}</div>` : ""}
       ${it.t.hidden ? `
         <div style="font-size:12.5px;color:#6B6355;margin-top:6px">
           🔒 Biểu quyết kín — kết quả chi tiết chỉ hiển thị cho chủ trì (đăng nhập bằng mã chủ trì để xem đầy đủ). Đã có ${it.t.voted}/${it.t.total} đồng chí biểu quyết.
@@ -716,19 +717,20 @@ function bindTabEvents() {
     const title = $("#inpItemTitle").value, note = $("#inpItemNote").value;
     const fileInput = $("#inpItemFile");
     if (!title.trim()) return;
-    let attachment = null;
-    if (fileInput && fileInput.files && fileInput.files[0]) {
-      const file = fileInput.files[0];
-      if (file.size > MAX_FILE_MB * 1024 * 1024) { showError(`File quá lớn, tối đa ${MAX_FILE_MB}MB`); return; }
+    const files = fileInput && fileInput.files ? Array.from(fileInput.files) : [];
+    if (files.length > 10) { showError("Chỉ được đính kèm tối đa 10 file mỗi lần"); return; }
+    const attachments = [];
+    for (const file of files) {
+      if (file.size > MAX_FILE_MB * 1024 * 1024) { showError(`File "${file.name}" quá lớn, tối đa ${MAX_FILE_MB}MB/file`); return; }
       try {
         const dataBase64 = await fileToBase64(file);
-        attachment = { name: file.name, mime: file.type, dataBase64 };
+        attachments.push({ name: file.name, mime: file.type, dataBase64 });
       } catch (e) { showError(e.message); return; }
     }
     try {
-      const r = await api("/api/session/items", "POST", { title, note, attachment });
+      const r = await api("/api/session/items", "POST", { title, note, attachments });
       applyState(r);
-      flash(attachment ? "Đã thêm nội dung và đính kèm tài liệu" : "Đã thêm nội dung");
+      flash(attachments.length ? `Đã thêm nội dung và đính kèm ${attachments.length} tài liệu` : "Đã thêm nội dung");
     } catch (e) { showError(e.message); }
   });
 

@@ -192,10 +192,12 @@ body {
 }
 select.input { appearance: auto; }
 .attachment-box {
-  display: flex; align-items: center; gap: 8px; margin-top: 10px;
+  display: flex; align-items: center; gap: 8px; margin-top: 6px;
   background: var(--paper-deep); border: 1px solid var(--line); border-radius: 8px;
   padding: 8px 12px; font-size: 12.5px;
 }
+.attachment-list { display: flex; flex-direction: column; }
+.attachment-list .attachment-box:first-child { margin-top: 10px; }
 .attachment-box a { color: var(--maroon); font-weight: 700; text-decoration: none; }
 .attachment-box a:hover { text-decoration: underline; }
 .file-input-wrap {
